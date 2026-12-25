@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>IG-37 stereo alignment</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div class="title">IG-37 <span>stereo alignment</span></div>
+  <div class="src">
+    <span id="srcLabel" class="chip">—</span>
+    <span id="srcRF" class="chip hide"></span>
+    <span id="srcIQ" class="chip hide"></span>
+    <span id="srcDrop" class="chip hide"></span>
+    <span id="srcMsg" class="chip warn hide"></span>
+    <span id="conn" class="chip bad">disconnected</span>
+  </div>
+  <div class="ctl">
+    <label class="rf">RF <input id="freq" type="number" step="0.01" min="24" max="1766" value="100.00"> MHz</label>
+    <label class="rf">Gain <select id="gain"></select></label>
+    <button class="rf" id="reacq" title="Search for the carrier again">Re-find carrier</button>
+    <label title="Exponential averaging time">Avg <input id="avg" type="range" min="0" max="3" step="0.1" value="0.5"> <b id="avgVal">0.5 s</b></label>
+    <label title="Clock error of the source; corrects the frequency readouts">ppm <input id="ppm" type="number" step="0.1" value="0" style="width:4em"></label>
+  </div>
+</header>
+
+<main>
+  <section class="mode panel">
+    <div id="modeName" class="modeName">NO SIGNAL</div>
+    <div id="modeHint" class="hint">Waiting for a stereo composite with a test tone.</div>
+  </section>
+
+  <section class="primary panel">
+    <h2 id="primTitle">—</h2>
+    <div class="bignum"><span id="primVal">—</span><span id="primUnit"></span> <span id="trend" class="trend"></span></div>
+    <div id="primSub" class="sub"></div>
+    <div class="meter"><div class="scale" id="primScale"></div><div class="needle" id="primNeedle"></div><div class="target"></div></div>
+    <div id="primNote" class="note"></div>
+  </section>
+
+  <section class="phasor panel">
+    <h2>38 kHz carrier vs 2× pilot</h2>
+    <canvas id="phasor" width="360" height="360"></canvas>
+    <div class="note">Needle: where the subcarrier sits now (length = subcarrier level). Ticks: where LEFT, RIGHT and PHASE TEST belong. Hollow dots: the last steady reading the bench kept for each mode.</div>
+  </section>
+
+  <section class="level panel">
+    <h2>Subcarrier level <small>(L−R sidebands vs L+R tone)</small></h2>
+    <div class="bignum"><span id="lvlVal">—</span><span> dB</span></div>
+    <div class="bar"><div id="lvlBar" class="fill"></div><div id="lvlTarget" class="tmark"></div><div class="zero"></div></div>
+    <div id="lvlNote" class="note"></div>
+  </section>
+
+  <section class="sep panel">
+    <h2>What a perfect receiver hears</h2>
+    <div class="lr">
+      <div><div class="lbl">LEFT</div><div id="sepL" class="lrv">—</div></div>
+      <div><div class="lbl">RIGHT</div><div id="sepR" class="lrv">—</div></div>
+      <div><div class="lbl">separation</div><div id="sepV" class="lrv big">—</div></div>
+    </div>
+    <div id="sepNote" class="note"></div>
+  </section>
+
+  <section class="details panel">
+    <h2>Everything else</h2>
+    <table id="details"></table>
+  </section>
+
+  <section class="bench panel">
+    <h2>Bench model <button id="resetBench" class="small">reset</button></h2>
+    <div class="note">Switch FUNCTION through PHASE TEST, LEFT and RIGHT; each steady reading is kept. With all three, it shows what L4 and the level would buy. PHASE TEST has to be read again after L4 or the pilot level moves.</div>
+    <table id="bench"></table>
+  </section>
+
+  <section class="spectrum panel wide">
+    <h2>Composite spectrum <small id="specRef"></small></h2>
+    <canvas id="spec" width="1200" height="260"></canvas>
+  </section>
+
+  <section class="history panel wide">
+    <h2>Last 60 s <small>(turn a slug, watch the trace)</small></h2>
+    <canvas id="hist" width="1200" height="220"></canvas>
+  </section>
+
+  <section id="simPanel" class="sim panel wide hide">
+    <h2>Simulator <small>(no hardware: these stand in for the IG-37's errors)</small></h2>
+    <div class="simrow">
+      <span>FUNCTION</span>
+      <button data-mode="phase">PHASE TEST</button><button data-mode="left">LEFT</button><button data-mode="right">RIGHT</button>
+    </div>
+    <div id="simSliders" class="simgrid"></div>
+  </section>
+</main>
+<script src="app.js"></script>
+</body>
+</html>

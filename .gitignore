@@ -1,0 +1,8 @@
+*.exe
+*.exe~
+*.dll
+*.test
+/ig-37-cal
+/dist/
+*.csv
+CLAUDE.md
