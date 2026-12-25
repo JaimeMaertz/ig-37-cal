@@ -13,7 +13,7 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// librtlsdr through rtlsdr.dll (and libusb-1.0.dll beside the exe).
+// librtlsdr through rtlsdr.dll, beside the exe.
 var (
 	rtlOnce sync.Once
 	rtlErr  error
@@ -27,7 +27,7 @@ func loadRTL() error {
 	rtlOnce.Do(func() {
 		dll, err := windows.LoadDLL("rtlsdr.dll")
 		if err != nil {
-			rtlErr = fmt.Errorf("load rtlsdr.dll (keep it and libusb-1.0.dll beside the exe): %w", err)
+			rtlErr = fmt.Errorf("load rtlsdr.dll (it goes in the same folder as this program; see Install in the README): %w", err)
 			return
 		}
 		find := func(name string) *windows.Proc {
