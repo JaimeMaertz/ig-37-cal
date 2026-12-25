@@ -25,10 +25,10 @@ It took one IG-37 from **28 / 33 dB** of separation to **42.7 / 41.4 dB** (LEFT 
 ## Install
 
 1. Download `ig-37-cal.exe` from this repo's **Releases** page and put it in a folder of its own.
-2. The program needs the RTL-SDR driver library, which isn't included because it has its own license (GPL-2.0). Download the [RTL-SDR Blog driver release](https://github.com/rtlsdrblog/rtl-sdr-blog/releases) and copy **all the DLLs from its `x64` folder** beside `ig-37-cal.exe`. RTL-SDR Blog **V4** dongles need this version. If Windows still says a module could not be found, a DLL that `rtlsdr.dll` depends on is missing.
+2. The program needs the RTL-SDR driver library, which isn't included because it has its own license (GPL-2.0). Download the [RTL-SDR Blog driver release](https://github.com/rtlsdrblog/rtl-sdr-blog/releases) and copy **`rtlsdr.dll` from its `x64` folder** beside `ig-37-cal.exe` (tested with V1.4.1). RTL-SDR Blog **V4** dongles need this version. Older releases also need the other DLLs from that folder.
 3. If the dongle has never been used on this PC, install its WinUSB driver with Zadig, following the [RTL-SDR quick start guide](https://www.rtl-sdr.com/rtl-sdr-quick-start-guide/).
 
-To build it yourself, install [Go](https://go.dev/dl/) 1.26.3 or later and run `go install github.com/JaimeMaertz/ig-37-cal@latest`. The program goes in the `go\bin` folder under your user folder, and the DLLs go there with it.
+To build it yourself, install [Go](https://go.dev/dl/) 1.26.3 or later and run `go install github.com/JaimeMaertz/ig-37-cal@latest`. The program goes in the `go\bin` folder under your user folder, and `rtlsdr.dll` goes there with it.
 
 To look around without hardware, run `ig-37-cal -src sim`. It simulates an IG-37, with a slider for each error.
 
