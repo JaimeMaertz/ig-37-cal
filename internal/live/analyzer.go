@@ -5,6 +5,7 @@ package live
 
 import (
 	"context"
+	"encoding/binary"
 	"math"
 	"sync"
 	"time"
@@ -27,6 +28,7 @@ type Snapshot struct {
 	Bench    mpx.BenchModel `json:"bench"`
 	BlockAge float64        `json:"blockAgeS"` // seconds since the readings were measured; -1 = none yet
 	Spectrum *Spectrum      `json:"spectrum,omitempty"`
+	Scope    *Scope         `json:"scope,omitempty"` // with every second new measurement
 	AvgTau   float64        `json:"avgTau"`
 	PPM      float64        `json:"ppm"`
 	Sim      *mpx.SimParams `json:"sim,omitempty"`
@@ -39,6 +41,20 @@ type Spectrum struct {
 	DB    []float32 `json:"db"`
 	Ref   string    `json:"ref"`
 }
+
+// Scope is a stretch of decoded left and right audio, as an ideal receiver
+// would hear it. L and R are little-endian int16 (base64 in JSON); full
+// scale is Peak, in source units.
+type Scope struct {
+	Rate float64 `json:"rate"`
+	Peak float64 `json:"peak"`
+	L    []byte  `json:"l"`
+	R    []byte  `json:"r"`
+}
+
+// scopeS is how much audio a Scope holds: the longest sweep (50 ms) and room
+// to find the trigger in.
+const scopeS = 0.062
 
 type Analyzer struct {
 	src source.Source
@@ -128,6 +144,8 @@ func (a *Analyzer) Run(ctx context.Context) error {
 	go func() { errc <- a.src.Run(ctx, chunks) }()
 
 	fs := a.src.Rate()
+	lowPass := mpx.AudioLowPass(fs)
+	blocks := 0
 	var buf []float64
 	var total, done int // samples received, and measured up to
 	status := time.NewTicker(250 * time.Millisecond)
@@ -158,6 +176,12 @@ func (a *Analyzer) Run(ctx context.Context) error {
 				dt := float64(end-done) / fs
 				done = end
 
+				// The page draws at about 15 frames a second: every second block.
+				var scope *Scope
+				if blocks++; blocks%2 == 0 {
+					scope = decodeScope(f, block, lowPass)
+				}
+
 				a.mu.Lock()
 				var avgR mpx.Ratios
 				if ok {
@@ -176,7 +200,7 @@ func (a *Analyzer) Run(ctx context.Context) error {
 				}
 				snap := Snapshot{T: time.Now().UnixMilli(), Source: a.src.Status(), Avg: avg, Now: now,
 					Bench: a.bench.Model(), AvgTau: a.avg.Tau, PPM: ppm,
-					Spectrum: displaySpectrum(amp, fs/float64(BlockN), a.src.Status().Units)}
+					Spectrum: displaySpectrum(amp, fs/float64(BlockN), a.src.Status().Units), Scope: scope}
 				if a.sim != nil {
 					p := a.sim.Params()
 					snap.Sim = &p
@@ -199,7 +223,7 @@ func (a *Analyzer) Run(ctx context.Context) error {
 
 func (a *Analyzer) publish(s Snapshot, full bool) {
 	if !full {
-		s.Spectrum = nil
+		s.Spectrum, s.Scope = nil, nil
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -209,6 +233,29 @@ func (a *Analyzer) publish(s Snapshot, full bool) {
 		default:
 		}
 	}
+}
+
+// decodeScope decodes the middle of a block, where its fit is most exact.
+func decodeScope(f mpx.Fit, block, lowPass []float64) *Scope {
+	if !f.HasTone {
+		return nil
+	}
+	n := min(int(scopeS*f.Fs)+len(lowPass), len(block))
+	start := (len(block) - n) / 2
+	sum, diff := f.Decode(block[start:start+n], start, lowPass)
+	s := &Scope{Rate: f.Fs / mpx.DecodeM, L: make([]byte, 0, 2*len(sum)), R: make([]byte, 0, 2*len(sum))}
+	for i := range sum {
+		s.Peak = math.Max(s.Peak, (math.Abs(sum[i])+math.Abs(diff[i]))/2)
+	}
+	if s.Peak == 0 {
+		return nil
+	}
+	k := 32767 / s.Peak / 2
+	for i := range sum {
+		s.L = binary.LittleEndian.AppendUint16(s.L, uint16(int16(math.Round((sum[i]+diff[i])*k))))
+		s.R = binary.LittleEndian.AppendUint16(s.R, uint16(int16(math.Round((sum[i]-diff[i])*k))))
+	}
+	return s
 }
 
 // displaySpectrum max-holds the amplitude spectrum into ~60 Hz display bins

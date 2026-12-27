@@ -12,7 +12,6 @@ import (
 	"github.com/go-audio/audio"
 	"github.com/go-audio/wav"
 
-	"github.com/JaimeMaertz/ig-37-cal/internal/dsp"
 	"github.com/JaimeMaertz/ig-37-cal/internal/mpx"
 	"github.com/JaimeMaertz/ig-37-cal/internal/source"
 )
@@ -175,28 +174,14 @@ func decodeOne(path, outDir string) error {
 	if !f.HasPilot {
 		return fmt.Errorf("no pilot found")
 	}
-	// The regenerated subcarrier a perfect PLL would make: cos(2ωp t + β0),
-	// β0 = 2·arg(pilot) + π/2, t from the block centre (the fit's origin).
-	w := 2 * math.Pi * f.PilotHz / fs
-	beta0 := 2*cmplx.Phase(f.Pilot) + math.Pi/2
-	mix := make([]float64, n)
-	for i, v := range y {
-		mix[i] = 2 * v * math.Cos(2*w*(float64(i)-float64(n)/2)+beta0)
-	}
-	// 15 kHz audio low-pass that also removes the pilot, then /5 → 50 kHz.
-	h := dsp.KaiserLowPass(15e3, 18.5e3, fs, 80)
-	const m = 5
-	sum := dsp.NewDecimator(h, m).Process(y)
-	diff := dsp.NewDecimator(h, m).Process(mix)
-	skip := (len(h)-1)/m + 1 // filter settling
-	sum, diff = sum[skip:], diff[skip:]
+	sum, diff := f.Decode(y, 0, mpx.AudioLowPass(fs))
 	left, right := make([]float64, len(sum)), make([]float64, len(sum))
 	peak := 0.0
 	for i := range sum {
 		left[i], right[i] = sum[i]+diff[i], sum[i]-diff[i]
 		peak = math.Max(peak, math.Max(math.Abs(left[i]), math.Abs(right[i])))
 	}
-	rate := int(math.Round(fs / m))
+	rate := int(math.Round(fs / mpx.DecodeM))
 
 	base := filepath.Join(outDir, strings.TrimSuffix(filepath.Base(path), filepath.Ext(path)))
 	if err := writeWav(base+"-decoded.wav", left, right, peak, rate); err != nil {

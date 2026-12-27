@@ -37,7 +37,7 @@ A resistor in parallel with R27 makes the network shift *less* than 45°, so tha
 
 The slugs move this reading too, so align first.
 
-1. Do steps 1 to 6 of [Aligning the IG-37](../README.md#aligning-the-ig-37), including the manual's full calibration and the 25-minute warm-up.
+1. Do steps 1 to 6 of [Aligning the IG-37](../README.md#aligning-the-ig-37), including the manual's full calibration and the 45-minute warm-up.
 2. With L4 zeroed, read **Pilot shift, LEFT** and **Pilot shift, RIGHT** in the Bench model panel.
 
 | LEFT shift reads | Do this |

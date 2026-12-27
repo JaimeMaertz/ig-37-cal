@@ -26,7 +26,7 @@ function connect() {
     // Messages without a spectrum carry no new measurement, only its age.
     if (!s.spectrum && snap) {
       for (const k of ["source", "bench", "blockAgeS", "t", "avgTau", "ppm"]) snap[k] = s[k];
-    } else { snap = s; record(s); }
+    } else { snap = s; record(s); if (s.scope) trace = unpack(s.scope); }
     schedule();
   };
 }
@@ -102,6 +102,8 @@ function render() {
   drawPhasor(a, b);
   if (state === "ok" || state === "poor") { if (snap.spectrum) drawSpectrum(snap.spectrum, snap.avg || {}); }
   else $("spec").getContext("2d").clearRect(0, 0, $("spec").width, $("spec").height);
+  if (state === "off" || state === "wait") trace = null;
+  drawScope(state);
   drawHistory();
   renderSim(snap.sim);
   $("avgVal").textContent = fmt(snap.avgTau, 1) + " s";
@@ -314,6 +316,115 @@ function drawSpectrum(sp, a) {
   g.stroke();
 }
 
+// ---- left and right ----
+const LEFT = "#58a6ff", RIGHT = "#f0883e";
+let trace = null, held = null; // decoded audio: the latest, and the one on hold
+let autoScale = 0, peaks = null;  // the automatic full scale, and each side's smoothed peak
+
+function unpack(s) {
+  const ch = (b) => {
+    const raw = atob(b), v = new DataView(Uint8Array.from(raw, c => c.charCodeAt(0)).buffer), out = new Float32Array(raw.length / 2);
+    for (let i = 0; i < out.length; i++) out[i] = v.getInt16(2 * i, true) / 32767 * s.peak;
+    return out;
+  };
+  return { rate: s.rate, L: ch(s.l), R: ch(s.r) };
+}
+
+// The next round full-scale value, chosen so a fifth of it is round too.
+function roundUp(v) {
+  if (!(v > 0)) return 1;
+  const d = Math.pow(10, Math.floor(Math.log10(v)));
+  return d * [1, 1.5, 2, 2.5, 3, 4, 5, 6, 7.5, 10].find(k => k * d >= v * 0.99999);
+}
+
+function drawScope(state) {
+  const c = $("scope"), g = c.getContext("2d"), W = c.width, H = c.height;
+  const x2 = $("xy"), q = x2.getContext("2d"), S = x2.width;
+  g.clearRect(0, 0, W, H); q.clearRect(0, 0, S, S);
+  const T = held || trace;
+  $("scopeNote").textContent = held ? "On hold: not live" : state === "poor" && T ? "Poor signal" : "";
+  $("scopeNote").style.color = held || state === "poor" ? "var(--ok)" : "";
+  if (!T) return;
+  const { L, R, rate } = T, fm = (snap.source || {}).units === "Hz";
+  const peak = (a) => a.reduce((p, v) => Math.max(p, Math.abs(v)), 0);
+  const now = [peak(L), peak(R)], pk = Math.max(...now), louder = now[1] > now[0] ? 1 : 0, quieter = 1 - louder;
+  // Smoothed so the figures can be read; a big change shows at once.
+  peaks = peaks && !held && now.every((v, k) => Math.abs(v - peaks[k]) < 0.2 * pk) ? now.map((v, k) => peaks[k] + 0.05 * (v - peaks[k])) : now;
+  // Trigger: the louder side rising through zero, after going well below it.
+  const ms = +$("tb").value, n = Math.min(L.length - 2, Math.round(ms / 1000 * rate)), A = louder ? R : L;
+  let t = 0, armed = false, at = 0;
+  for (let i = 1; i < L.length - n; i++) {
+    if (A[i] < -pk * 0.15) armed = true;
+    if (armed && A[i - 1] < 0 && A[i] >= 0) { t = i; at = A[i] / (A[i] - A[i - 1]); break; } // at: how long ago it crossed, in samples
+  }
+  // Automatic scale: a round number, kept until the signal clearly needs another.
+  if (pk * 1.03 > autoScale || roundUp(pk * 1.15) < autoScale) autoScale = roundUp(pk * 1.05);
+  // Fixed unless "auto" is chosen; captures in volts have no usual size, so they are always automatic.
+  $("vs").disabled = !fm;
+  const full = fm ? 75000 : 1, scale = fm && $("vs").value * 1000 || autoScale;
+  const mag = +$("quiet").value, gain = [1, 1];
+  gain[quieter] = mag;
+  const COL = [LEFT, RIGHT], NAME = ["L", "R"];
+  const num = (v) => { const u = fm ? v / 1000 : v * 1000; return String(+u.toPrecision(3)); }, unit = fm ? "kHz" : "mV";
+
+  // Both sides share one graph. Left axis and lines: level. Right axis: dB
+  // below full modulation, for the quiet side if it's magnified.
+  const x0 = 64, x1 = W - 74, y0 = 26, y1 = H - 26, mid = (y0 + y1) / 2, half = (y1 - y0) / 2;
+  const X = (i) => x0 + (x1 - x0) * i / n, Y = (v) => mid - Math.max(-1, Math.min(1, v / scale)) * half;
+  g.font = "13px system-ui"; g.textBaseline = "middle"; g.lineWidth = 1;
+  for (let i = -10; i <= 10; i++) {
+    const v = scale * i / 10, y = Y(v), major = i % 2 === 0;
+    g.strokeStyle = i === 0 ? "#6b7685" : major ? "#333c49" : "#1f252e";
+    g.beginPath(); g.moveTo(x0, y); g.lineTo(x1, y); g.stroke();
+    if (!major) continue;
+    g.fillStyle = "#a9b3c0"; g.textAlign = "right"; g.fillText((i > 0 ? "+" : i < 0 ? "−" : "") + num(Math.abs(v)), x0 - 6, y);
+  }
+  // The dB gauge hangs on a fixed level, never on the signal, so its marks stay put.
+  g.textAlign = "left"; g.fillStyle = g.strokeStyle = mag > 1 ? COL[quieter] : "#a9b3c0";
+  let lastY = -99;
+  for (const d of [0, -1, -2, -3, -4, -5, -6, -8, -10, -12, -15, -18, -20, -22, -25, -30, -35, -40]) {
+    const v = full * Math.pow(10, d / 20), y = Y(v);
+    if (v > scale * 1.001 || y - lastY < 15 || mid - y < 9) continue;
+    lastY = y;
+    for (const yy of [y, 2 * mid - y]) {
+      g.beginPath(); g.moveTo(x1, yy); g.lineTo(x1 + 7, yy); g.stroke();
+      g.fillText(`${d - 20 * Math.log10(mag)}`.replace("-", "−") + " dB", x1 + 11, yy);
+    }
+  }
+  g.fillStyle = "#a9b3c0"; g.textAlign = "right"; g.fillText(unit, x0 - 6, 9);
+  g.textAlign = "left"; g.fillStyle = mag > 1 ? COL[quieter] : "#a9b3c0"; g.fillText(mag > 1 ? `${NAME[quieter]} ×${mag}` : "dB", x1 + 11, 9);
+  for (let i = 0; i <= 10; i++) {
+    const x = x0 + (x1 - x0) * i / 10;
+    g.strokeStyle = "#1f252e"; g.beginPath(); g.moveTo(x, y0); g.lineTo(x, y1); g.stroke();
+    g.fillStyle = "#a9b3c0"; g.textAlign = "center"; g.fillText(+(ms * i / 10).toFixed(2) + (i === 10 ? " ms" : ""), x, H - 9);
+  }
+  // Louder side first, so the quiet one stays visible on top of it.
+  for (const k of [louder, quieter]) {
+    const a = k ? R : L;
+    g.strokeStyle = COL[k]; g.lineWidth = 2; g.beginPath();
+    for (let i = 0; i <= n + 1 && t + i < a.length && i + at <= n; i++) {
+      const x = X(i + at), y = Y(a[t + i] * gain[k]);
+      i ? g.lineTo(x, y) : g.moveTo(x, y);
+    }
+    g.stroke();
+    const y = Y(peaks[k] * gain[k]);
+    g.lineWidth = 1; g.setLineDash([6, 5]); g.beginPath(); g.moveTo(x0, y); g.lineTo(x1, y); g.stroke(); g.setLineDash([]);
+    g.fillStyle = COL[k]; g.textAlign = "left";
+    g.fillText(`${NAME[k]} peak ${num(peaks[k])} ${unit}` + (gain[k] > 1 ? ` (shown ×${gain[k]})` : ""), x0 + (k ? 330 : 8), 9);
+  }
+  g.fillStyle = "#d7dde5"; g.textAlign = "right";
+  const diff = 20 * Math.log10(peaks[louder] / Math.max(peaks[quieter], 1e-9));
+  g.fillText(diff < 0.05 ? "L and R equal" : `${NAME[quieter]} is ${fmt(diff, 1)} dB lower, noise included`, x1, 9);
+  // Stereo image: up = both sides alike, along the diagonals = one side only.
+  const m = S / 2, r = S / 2 - 14, s = Math.max(pk, 1e-9) * 1.65;
+  q.strokeStyle = "#2a313c"; q.beginPath();
+  q.moveTo(m - r * 0.8, m - r * 0.8); q.lineTo(m + r * 0.8, m + r * 0.8); q.moveTo(m + r * 0.8, m - r * 0.8); q.lineTo(m - r * 0.8, m + r * 0.8); q.stroke();
+  q.font = "12px system-ui"; q.textAlign = "center";
+  q.fillStyle = LEFT; q.fillText("L", m - r * 0.9, m - r * 0.84); q.fillStyle = RIGHT; q.fillText("R", m + r * 0.9, m - r * 0.84);
+  q.fillStyle = "rgba(215,221,229,.6)";
+  for (let i = 0; i < L.length; i++) q.fillRect(m + (R[i] - L[i]) / s * r, m - (R[i] + L[i]) / s * r, 1.5, 1.5);
+}
+
 function drawHistory() {
   const c = $("hist"), g = c.getContext("2d");
   const W = c.width, H = c.height, L = 110;
@@ -395,6 +506,8 @@ $("ppm").addEventListener("change", e => post({ ppm: parseFloat(e.target.value) 
 $("freq").addEventListener("change", e => post({ freqMHz: parseFloat(e.target.value) }));
 $("gain").addEventListener("change", e => e.target.value === "auto" ? post({ autoGain: true }) : post({ autoGain: false, gainDB: parseFloat(e.target.value) }));
 $("reacq").addEventListener("click", () => post({ reacquire: true }));
+["tb", "vs", "quiet"].forEach(id => $(id).addEventListener("change", schedule));
+$("hold").addEventListener("click", () => { held = held ? null : trace; $("hold").classList.toggle("on", !!held); schedule(); });
 $("resetBench").addEventListener("click", () => post({ resetBench: true }));
 
 connect();

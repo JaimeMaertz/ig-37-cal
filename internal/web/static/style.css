@@ -60,6 +60,10 @@ td.why { color: var(--dim); font-size: 12px; }
 .good { color: var(--good); } .okc { color: var(--ok); } .badc { color: var(--bad); }
 
 canvas { width: 100%; height: auto; display: block; }
+.cap { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; margin-bottom: 8px; }
+.cap h2, .cap .note { margin: 0; } .cap label { color: var(--dim); font-size: 12px; }
+.scopes { display: flex; gap: 12px; align-items: flex-start; }
+.scopes canvas:first-child { flex: 4 1 0; min-width: 0; } .scopes canvas:last-child { flex: 1 1 0; min-width: 0; }
 .phasor canvas { max-width: 360px; margin: 0 auto; }
 
 .simrow { display: flex; gap: 8px; align-items: center; margin-bottom: 10px; }

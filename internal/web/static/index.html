@@ -74,6 +74,15 @@
     <table id="bench"></table>
   </section>
 
+  <section class="scope panel wide">
+    <div class="cap"><h2>Left and right <small>(as a perfect receiver decodes them)</small></h2>
+      <label>Sweep <select id="tb"><option value="2">2 ms</option><option value="5" selected>5 ms</option><option value="10">10 ms</option><option value="20">20 ms</option><option value="50">50 ms</option></select></label>
+      <label>Scale <select id="vs"><option value="75">±75 kHz</option><option value="50" selected>±50 kHz</option><option value="25">±25 kHz</option><option value="10">±10 kHz</option><option value="5">±5 kHz</option><option value="0">auto</option></select></label>
+      <label title="Magnifies whichever side is quieter, to see what is left in it">Quiet side <select id="quiet"><option value="1" selected>×1</option><option value="10">×10</option><option value="100">×100</option></select></label>
+      <button id="hold" title="Freeze the picture">Hold</button><span id="scopeNote" class="note"></span></div>
+    <div class="scopes"><canvas id="scope" width="1200" height="460"></canvas><canvas id="xy" width="300" height="300"></canvas></div>
+  </section>
+
   <section class="spectrum panel wide">
     <h2>Composite spectrum <small id="specRef"></small></h2>
     <canvas id="spec" width="1200" height="260"></canvas>
