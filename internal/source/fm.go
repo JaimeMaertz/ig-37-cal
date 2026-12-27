@@ -11,10 +11,10 @@ import (
 	"github.com/JaimeMaertz/ig-37-cal/internal/dsp"
 )
 
-// FMReceiver turns 8-bit-style I/Q at 1.024 MS/s into composite in Hz of
+// FMReceiver turns 8-bit-style I/Q at 2.048 MS/s into composite in Hz of
 // deviation at 256 kS/s:
 //
-//	mix the carrier to 0 Hz → channel filter ±150 kHz, /2 → discriminator
+//	mix the carrier to 0 Hz → channel filter ±150 kHz, /4 → discriminator
 //	(512 kS/s) → low-pass 60 kHz, /2.
 //
 // The carrier is kept centred by a slow AFC on the discriminator's mean, so
@@ -32,7 +32,11 @@ type FMReceiver struct {
 }
 
 const (
-	rxInRate  = 1.024e6
+	// Twice what the signal needs. The dongle's response falls off towards the
+	// edges of its band, and at 1.024 MS/s that lowered the measured subcarrier
+	// level by 0.02 dB with the carrier in its usual place, and by 0.13 dB once
+	// it had drifted 60 kHz further out (2026-12-27).
+	rxInRate  = 2.048e6
 	rxMidRate = 512e3
 	RxOutRate = 256e3
 )
@@ -40,7 +44,7 @@ const (
 func NewFMReceiver() *FMReceiver {
 	return &FMReceiver{
 		fsIn:    rxInRate,
-		chanDec: dsp.NewComplexDecimator(dsp.KaiserLowPass(150e3, rxMidRate-150e3, rxInRate, 60), 2),
+		chanDec: dsp.NewComplexDecimator(dsp.KaiserLowPass(150e3, rxMidRate-150e3, rxInRate, 60), rxInRate/rxMidRate),
 		// The discriminator measures phase change per sample, i.e. averages
 		// the frequency over one sample: -0.08 dB at 38 kHz. InvSinc puts it back.
 		audDec: dsp.NewDecimator(dsp.Convolve(dsp.KaiserLowPass(60e3, RxOutRate-60e3, rxMidRate, 80), dsp.InvSinc), 2),
@@ -174,7 +178,7 @@ func (r *FMReceiver) Process(iq []complex128) ([]float64, float64) {
 	return r.audDec.Process(disc), mean
 }
 
-// FMModulator is the inverse, for the simulator: composite (Hz) at 1.024 MS/s
+// FMModulator is the inverse, for the simulator: composite (Hz) at 2.048 MS/s
 // in, carrier at offset Hz, 8-bit quantised I/Q out, like a dongle.
 type FMModulator struct {
 	fs, offset, amp float64

@@ -207,8 +207,8 @@ func (r *RTL) Run(ctx context.Context, out chan<- Chunk) error {
 	call(procReset, "reset_buffer", r.dev)
 	done := make(chan error, 1)
 	go func() {
-		// 12 × 256 KiB buffers: 125 ms each at 1.024 MS/s.
-		rc, _, _ := procReadAsync.Call(r.dev, cb, 0, 12, 256*1024)
+		// 12 × 512 KiB buffers: 128 ms each at 2.048 MS/s.
+		rc, _, _ := procReadAsync.Call(r.dev, cb, 0, 12, 512*1024)
 		if ctx.Err() != nil {
 			done <- nil
 		} else {
